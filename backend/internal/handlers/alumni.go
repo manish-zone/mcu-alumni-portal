@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"mcu-alumni-backend/internal/models"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type AlumniHandler struct {
@@ -46,12 +48,14 @@ func (h *AlumniHandler) ListAlumni(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(p.location, 'Bhopal, MP') AS location,
 		       COALESCE(p.bio, '') AS bio,
 		       COALESCE(p.avatar_url, '') AS avatar_url,
-		       p.linkedin_url, p.twitter_url, p.portfolio_url, p.open_to_mentor, p.created_at
+		       p.linkedin_url, p.twitter_url, p.portfolio_url, p.open_to_mentor, u.is_verified, u.role, p.created_at
 		FROM alumni_profiles p
 		JOIN users u ON p.user_id = u.id
 		LEFT JOIN departments d ON p.department_id = d.id
 		LEFT JOIN campuses c ON p.campus_id = c.id
-		WHERE u.is_active = 1`
+		WHERE u.is_active = 1
+		  AND LOWER(COALESCE(u.role, '')) != 'admin'
+		  AND LOWER(u.email) NOT IN ('admin@mcu.ac.in', 'registrar@mcu.ac.in', 'vc@mcu.ac.in')`
 
 	var conditions []string
 	var args []interface{}
@@ -116,7 +120,7 @@ func (h *AlumniHandler) ListAlumni(w http.ResponseWriter, r *http.Request) {
 			&a.Email, &batchYear, &degree, &deptID, &a.DepartmentName,
 			&campusID, &a.CampusName, &role, &company,
 			&loc, &bio, &avatar,
-			&linkedin, &twitter, &portfolio, &openMentor, &a.CreatedAt,
+			&linkedin, &twitter, &portfolio, &openMentor, &a.IsVerified, &a.AccountRole, &a.CreatedAt,
 		)
 		if err != nil {
 			log.Printf("⚠️ Error scanning alumni profile row: %v", err)
@@ -280,12 +284,14 @@ func (h *AlumniHandler) GetAlumniByID(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(p.location, 'Bhopal, MP') AS location,
 		       COALESCE(p.bio, '') AS bio,
 		       COALESCE(p.avatar_url, '') AS avatar_url,
-		       p.linkedin_url, p.twitter_url, p.portfolio_url, p.open_to_mentor, p.created_at
+		       p.linkedin_url, p.twitter_url, p.portfolio_url, p.open_to_mentor, u.is_verified, u.role, p.created_at
 		FROM alumni_profiles p
 		JOIN users u ON p.user_id = u.id
 		LEFT JOIN departments d ON p.department_id = d.id
 		LEFT JOIN campuses c ON p.campus_id = c.id
-		WHERE p.id = ? AND u.is_active = 1`
+		WHERE p.id = ? AND u.is_active = 1
+		  AND LOWER(COALESCE(u.role, '')) != 'admin'
+		  AND LOWER(u.email) NOT IN ('admin@mcu.ac.in', 'registrar@mcu.ac.in', 'vc@mcu.ac.in')`
 
 	var a models.AlumniProfile
 	var enrollment, hindiName, linkedin, twitter, portfolio sql.NullString
@@ -299,7 +305,7 @@ func (h *AlumniHandler) GetAlumniByID(w http.ResponseWriter, r *http.Request) {
 		&a.Email, &batchYear, &degree, &deptID, &a.DepartmentName,
 		&campusID, &a.CampusName, &role, &company,
 		&loc, &bio, &avatar,
-		&linkedin, &twitter, &portfolio, &openMentor, &a.CreatedAt,
+		&linkedin, &twitter, &portfolio, &openMentor, &a.IsVerified, &a.AccountRole, &a.CreatedAt,
 	)
 	if err == sql.ErrNoRows {
 		respondError(w, http.StatusNotFound, "Alumni profile not found")
@@ -420,4 +426,228 @@ func (h *AlumniHandler) GetAlumniByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondJSON(w, http.StatusOK, a)
+}
+
+func (h *AlumniHandler) CreateByAdmin(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	var req struct {
+		Name         string `json:"name"`
+		FirstName    string `json:"first_name"`
+		LastName     string `json:"last_name"`
+		Email        string `json:"email"`
+		Role         string `json:"role"`
+		BatchYear    int    `json:"batch_year"`
+		Degree       string `json:"degree"`
+		Department   string `json:"department"`
+		Campus       string `json:"campus"`
+		CurrentRole  string `json:"current_role"`
+		Company      string `json:"company"`
+		Location     string `json:"location"`
+		OpenToMentor bool   `json:"open_to_mentor"`
+		IsVerified   *bool  `json:"is_verified"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+
+	email := strings.TrimSpace(strings.ToLower(req.Email))
+	if email == "" || (strings.TrimSpace(req.Name) == "" && strings.TrimSpace(req.FirstName) == "") {
+		respondError(w, http.StatusBadRequest, "Name and email are required")
+		return
+	}
+
+	var exists int
+	_ = h.db.QueryRow("SELECT COUNT(*) FROM users WHERE email = ?", email).Scan(&exists)
+	if exists > 0 {
+		respondError(w, http.StatusConflict, "An account with this email already exists")
+		return
+	}
+
+	firstName := strings.TrimSpace(req.FirstName)
+	lastName := strings.TrimSpace(req.LastName)
+	if firstName == "" {
+		parts := strings.SplitN(strings.TrimSpace(req.Name), " ", 2)
+		firstName = parts[0]
+		if len(parts) > 1 {
+			lastName = parts[1]
+		}
+	}
+
+	role := strings.TrimSpace(strings.ToLower(req.Role))
+	if role != "student" {
+		role = "alumni"
+	}
+	isVerified := true
+	if req.IsVerified != nil {
+		isVerified = *req.IsVerified
+	}
+	batch := req.BatchYear
+	if batch <= 1980 {
+		batch = 2024
+	}
+	degree := strings.TrimSpace(req.Degree)
+	if degree == "" {
+		degree = "Master of Computer Applications (MCA)"
+	}
+	deptID := uint(6)
+	if strings.Contains(strings.ToLower(degree+" "+req.Department), "bca") {
+		deptID = 5
+	}
+	currentRole := strings.TrimSpace(req.CurrentRole)
+	if currentRole == "" {
+		if role == "student" {
+			currentRole = "Student"
+		} else {
+			currentRole = "Software Engineer"
+		}
+	}
+	company := strings.TrimSpace(req.Company)
+	if company == "" {
+		if role == "student" {
+			company = "MCU Bhopal (Current Student)"
+		} else {
+			company = "MCU Alumnus"
+		}
+	}
+	location := strings.TrimSpace(req.Location)
+	if location == "" {
+		location = "Bhopal, MP"
+	}
+
+	hash, _ := bcrypt.GenerateFromPassword([]byte("McuMember@2026"), bcrypt.DefaultCost)
+	res, err := h.db.Exec(`
+		INSERT INTO users (email, password_hash, role, is_verified, is_active, auth_provider)
+		VALUES (?, ?, ?, ?, 1, 'admin_added')`, email, string(hash), role, isVerified)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to create member user record")
+		return
+	}
+	uid, _ := res.LastInsertId()
+	pres, perr := h.db.Exec(`
+		INSERT INTO alumni_profiles (user_id, first_name, last_name, batch_year, degree, department_id, campus_id, current_role, company, location, open_to_mentor)
+		VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+		uid, firstName, lastName, batch, degree, deptID, currentRole, company, location, req.OpenToMentor)
+	if perr != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to create member profile")
+		return
+	}
+	pid, _ := pres.LastInsertId()
+	respondJSON(w, http.StatusCreated, map[string]interface{}{
+		"success":    true,
+		"id":         pid,
+		"user_id":    uid,
+		"message":    fmt.Sprintf("Added %s (%s) to verified directory!", strings.TrimSpace(firstName+" "+lastName), role),
+	})
+}
+
+func (h *AlumniHandler) VerifyAlumni(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || id <= 0 {
+		respondError(w, http.StatusBadRequest, "Invalid alumni ID")
+		return
+	}
+	var req struct {
+		IsVerified bool `json:"is_verified"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		req.IsVerified = true
+	}
+
+	_, err = h.db.Exec(`
+		UPDATE users u
+		JOIN alumni_profiles p ON p.user_id = u.id
+		SET u.is_verified = ?
+		WHERE p.id = ? OR u.id = ?`, req.IsVerified, id, id)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to update verification status")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"success":     true,
+		"id":          id,
+		"is_verified": req.IsVerified,
+		"message":     "Verification status updated live!",
+	})
+}
+
+func (h *AlumniHandler) BulkVerifyAlumni(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	res, err := h.db.Exec(`UPDATE users SET is_verified = 1 WHERE is_active = 1`)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to bulk verify alumni")
+		return
+	}
+	rows, _ := res.RowsAffected()
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"success":  true,
+		"affected": rows,
+		"message":  "All active portal members verified!",
+	})
+}
+
+func (h *AlumniHandler) ToggleMentor(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || id <= 0 {
+		respondError(w, http.StatusBadRequest, "Invalid alumni ID")
+		return
+	}
+	var req struct {
+		OpenToMentor bool `json:"open_to_mentor"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+
+	_, err = h.db.Exec(`UPDATE alumni_profiles SET open_to_mentor = ? WHERE id = ? OR user_id = ?`, req.OpenToMentor, id, id)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to update mentorship status")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"success":        true,
+		"id":             id,
+		"open_to_mentor": req.OpenToMentor,
+		"message":        "Mentorship status updated!",
+	})
+}
+
+func (h *AlumniHandler) DeleteAlumni(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || id <= 0 {
+		respondError(w, http.StatusBadRequest, "Invalid alumni ID")
+		return
+	}
+	var uid sql.NullInt64
+	_ = h.db.QueryRow("SELECT user_id FROM alumni_profiles WHERE id = ?", id).Scan(&uid)
+	if uid.Valid && uid.Int64 > 0 {
+		_, err = h.db.Exec("UPDATE users SET is_active = 0 WHERE id = ? AND role != 'admin'", uid.Int64)
+	} else {
+		_, err = h.db.Exec("DELETE FROM alumni_profiles WHERE id = ?", id)
+	}
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to remove directory profile")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"id":      id,
+		"message": "Profile deactivated from directory.",
+	})
 }

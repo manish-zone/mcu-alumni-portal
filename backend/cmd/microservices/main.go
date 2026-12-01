@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -49,7 +50,7 @@ func main() {
 
 	// 4. Register Independent Domain Microservices (All on Port 8000)
 	svcRegistry.Register(auth.NewService(db, cfg, svcRegistry))
-	svcRegistry.Register(alumni.NewService(db, svcRegistry))
+	svcRegistry.Register(alumni.NewService(db, cfg, svcRegistry))
 	svcRegistry.Register(events.NewService(db, cfg, svcRegistry))
 	svcRegistry.Register(jobs.NewService(db, cfg, emailSvc, svcRegistry))
 	svcRegistry.Register(engagement.NewService(db, cfg, emailSvc, svcRegistry))
@@ -93,6 +94,34 @@ func main() {
 
 	r.Route("/api", mountGateway)
 	r.Route("/api/v1", mountGateway)
+
+	// Serve public media assets (/abhyuday/*, /events/*, /memories/*) for mobile & direct API consumers
+	if publicDir := resolvePublicDir(); publicDir != "" {
+		dir := http.Dir(publicDir)
+		fs := http.FileServer(dir)
+		fallbackPaths := map[string]string{
+			"/abhyuday/abhyuday-banner-01.png": "/abhyuday/abhyuday-1.jpeg",
+			"/events/event-conf-01.jpg":        "/events/media-masterclass-2026.jpg",
+			"/events/event-reunion-01.jpg":     "/events/conclave-2021.jpg",
+		}
+		assetHandler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if alt, ok := fallbackPaths[req.URL.Path]; ok {
+				if f, err := dir.Open(req.URL.Path); err == nil {
+					_ = f.Close()
+				} else {
+					cloned := req.Clone(req.Context())
+					cloned.URL.Path = alt
+					fs.ServeHTTP(w, cloned)
+					return
+				}
+			}
+			fs.ServeHTTP(w, req)
+		})
+		r.Handle("/abhyuday/*", assetHandler)
+		r.Handle("/events/*", assetHandler)
+		r.Handle("/memories/*", assetHandler)
+		log.Printf("📁 Serving static media assets from: %s", publicDir)
+	}
 
 	// 8. Structured JSON 404 Handler
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
@@ -153,6 +182,19 @@ func getEnv(key, fallback string) string {
 		return val
 	}
 	return fallback
+}
+
+func resolvePublicDir() string {
+	candidates := []string{"../public", "./public", "../../public"}
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && info.IsDir() {
+			if abs, err := filepath.Abs(c); err == nil {
+				return abs
+			}
+			return c
+		}
+	}
+	return ""
 }
 
 const dashboardHTML = `<!DOCTYPE html>

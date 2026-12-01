@@ -4,18 +4,45 @@ import '../../core/constants/app_colors.dart';
 import '../../models/alumni_model.dart';
 import '../../providers/alumni_provider.dart';
 import '../../providers/language_provider.dart';
+import '../../widgets/smart_avatar.dart';
 import 'alumni_detail_screen.dart';
 
-class AlumniDirectoryScreen extends StatelessWidget {
+class AlumniDirectoryScreen extends StatefulWidget {
   const AlumniDirectoryScreen({super.key});
 
   static const List<String> departments = [
     'All',
-    'Journalism & New Media',
-    'Computer Applications & Media Tech',
-    'Electronic Media & Cinema',
-    'Public Relations & Advertising',
+    'MCA',
+    'BCA',
+    'Mentors Only',
   ];
+
+  @override
+  State<AlumniDirectoryScreen> createState() => _AlumniDirectoryScreenState();
+}
+
+class _AlumniDirectoryScreenState extends State<AlumniDirectoryScreen> {
+  late final TextEditingController _searchController;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: context.read<AlumniProvider>().searchQuery,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _handleClearSearch(AlumniProvider alumniProvider) {
+    if (_searchController.text.isEmpty) return;
+    _searchController.clear();
+    alumniProvider.setSearchQuery('');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,72 +66,79 @@ class AlumniDirectoryScreen extends StatelessWidget {
       ),
       body: Column(
         children: [
-          // Section Subtitle (CMS Text from Website)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: AppColors.bgPearlLight,
-            child: Text(
-              langProvider.directorySubtitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-
           // 1. Search Box (Water-Glass Style)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: TextField(
+              controller: _searchController,
               onChanged: (val) {
                 alumniProvider.setSearchQuery(val);
               },
               decoration: InputDecoration(
                 hintText: isHindi
                     ? 'नाम, कंपनी, बैच या शहर द्वारा खोजें...'
-                    : 'Search alumni by name, newsroom, batch or city...',
+                    : 'Search alumni by name, role, batch or city...',
                 prefixIcon: const Icon(Icons.search, color: AppColors.accentSaffron, size: 20),
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.clear, size: 18),
-                  onPressed: () {
-                    alumniProvider.setSearchQuery('');
-                  },
+                  tooltip: isHindi ? 'खोज साफ करें' : 'Clear search',
+                  onPressed: () => _handleClearSearch(alumniProvider),
                 ),
               ),
             ),
           ),
 
-          // 2. Department Horizontal Filter Chips
+          // 2. Department & Mentors Horizontal Filter Chips
           SizedBox(
             height: 48,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               scrollDirection: Axis.horizontal,
-              itemCount: departments.length,
+              itemCount: AlumniDirectoryScreen.departments.length,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (context, index) {
-                final dept = departments[index];
+                final dept = AlumniDirectoryScreen.departments[index];
                 final isSelected = currentDept == dept;
+                final isMentorChip = dept == 'Mentors Only';
+                final labelText =
+                    isMentorChip && isHindi ? 'केवल मेंटर्स' : dept;
+                final activeColor = isMentorChip
+                    ? AppColors.accentSaffron
+                    : AppColors.royalNavyDark;
+
                 return ChoiceChip(
-                  label: Text(dept),
+                  avatar: isMentorChip
+                      ? Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 15,
+                          color: isSelected
+                              ? Colors.white
+                              : AppColors.accentSaffron,
+                        )
+                      : null,
+                  label: Text(labelText),
                   selected: isSelected,
+                  showCheckmark: !isMentorChip,
                   onSelected: (_) {
                     alumniProvider.setDepartment(dept);
                   },
-                  selectedColor: AppColors.royalNavyDark,
+                  selectedColor: activeColor,
                   labelStyle: TextStyle(
                     color: isSelected ? Colors.white : AppColors.textPrimary,
                     fontSize: 11.5,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                    fontWeight: isSelected || isMentorChip
+                        ? FontWeight.w800
+                        : FontWeight.w600,
                   ),
                   backgroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                     side: BorderSide(
-                      color: isSelected ? AppColors.royalNavyDark : AppColors.glassBorder,
+                      color: isSelected
+                          ? activeColor
+                          : (isMentorChip
+                              ? AppColors.accentSaffron.withValues(alpha: 0.45)
+                              : AppColors.glassBorder),
                     ),
                   ),
                 );
@@ -118,36 +152,48 @@ class AlumniDirectoryScreen extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  isHindi
-                      ? '${filteredAlumni.length} सत्यापित पूर्व छात्र मिले'
-                      : 'Showing ${filteredAlumni.length} verified alumni',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.royalNavyDark,
+                Expanded(
+                  child: Text(
+                    isHindi
+                        ? '${filteredAlumni.length} सत्यापित पूर्व छात्र मिले'
+                        : 'Showing ${filteredAlumni.length} verified alumni',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.royalNavyDark,
+                    ),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFA7F3D0)),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.verified, size: 12, color: AppColors.successGreen),
-                      SizedBox(width: 4),
-                      Text(
-                        'Verified MCU Network',
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: Color(0xFF047857),
-                          fontWeight: FontWeight.w800,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.verified, size: 12, color: AppColors.successGreen),
+                        SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            'Verified MCU Network',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Color(0xFF047857),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -156,17 +202,30 @@ class AlumniDirectoryScreen extends StatelessWidget {
 
           // 4. Alumni List
           Expanded(
-            child: filteredAlumni.isEmpty
-                ? _buildEmptyState(isHindi)
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    itemCount: filteredAlumni.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final alum = filteredAlumni[index];
-                      return _buildAlumniCard(context, alum, isHindi);
-                    },
-                  ),
+            child: RefreshIndicator(
+              color: AppColors.accentSaffron,
+              onRefresh: () => alumniProvider.fetchAlumni(forceRediscover: true),
+              child: filteredAlumni.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(
+                          height: 320,
+                          child: _buildEmptyState(isHindi),
+                        ),
+                      ],
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      itemCount: filteredAlumni.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final alum = filteredAlumni[index];
+                        return _buildAlumniCard(context, alum, isHindi);
+                      },
+                    ),
+            ),
           ),
         ],
       ),
@@ -186,7 +245,7 @@ class AlumniDirectoryScreen extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            isHindi ? 'कृपया दूसरा कीवर्ड या विभाग चुनकर देखें।' : 'Try adjusting your search keywords or department filter.',
+            isHindi ? 'कृपया दूसरा कीवर्ड या MCA/BCA फ़िल्टर चुनकर देखें।' : 'Try adjusting your search keywords or MCA/BCA filter.',
             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         ],
@@ -221,23 +280,16 @@ class AlumniDirectoryScreen extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundColor: AppColors.primaryNavy.withValues(alpha: 0.08),
-                  backgroundImage:
-                      alum.avatarUrl != null ? NetworkImage(alum.avatarUrl!) : null,
-                  child: alum.avatarUrl == null
-                      ? Text(
-                          alum.name.isNotEmpty ? alum.name[0] : 'A',
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            color: AppColors.royalNavyDark,
-                          ),
-                        )
-                      : null,
+                FramedMemberAvatar(
+                  imageUrl: alum.avatarUrl,
+                  name: alum.name,
+                  subtitle: '${alum.currentRole} • ${alum.company}',
+                  size: 68,
+                  isStudent: alum.isStudent,
+                  showStarBadge: !alum.isStudent,
+                  isHindi: isHindi,
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -273,15 +325,26 @@ class AlumniDirectoryScreen extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 3),
-                      Row(
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        runSpacing: 2,
                         children: [
-                          const Icon(Icons.location_on_outlined, size: 13, color: AppColors.textMuted),
-                          const SizedBox(width: 2),
-                          Text(
-                            alum.location,
-                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.location_on_outlined, size: 13, color: AppColors.textMuted),
+                              const SizedBox(width: 2),
+                              Flexible(
+                                child: Text(
+                                  alum.location,
+                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
                           Text(
                             '•  Batch of ${alum.batchYear}',
                             style: const TextStyle(
@@ -332,12 +395,16 @@ class AlumniDirectoryScreen extends StatelessWidget {
                   children: [
                     const Icon(Icons.school, size: 13, color: Color(0xFF047857)),
                     const SizedBox(width: 6),
-                    Text(
-                      isHindi ? 'विद्यार्थी मार्गदर्शन हेतु उपलब्ध' : 'Open to Mentor Students & Juniors',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF047857),
+                    Flexible(
+                      child: Text(
+                        isHindi ? 'विद्यार्थी मार्गदर्शन हेतु उपलब्ध' : 'Open to Mentor Students & Juniors',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF047857),
+                        ),
                       ),
                     ),
                   ],

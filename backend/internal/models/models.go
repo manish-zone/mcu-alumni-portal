@@ -128,6 +128,7 @@ type UserProfile struct {
 	LinkedIn       *string  `json:"linkedin,omitempty"`
 	OpenToMentor   bool     `json:"open_to_mentor"`
 	OpenMentor     bool     `json:"openToMentor"`
+	IsVerified     bool     `json:"is_verified"`
 	Skills         []string `json:"skills"`
 }
 
@@ -219,6 +220,8 @@ type AlumniProfile struct {
 	PortfolioURL   *string   `json:"portfolio_url,omitempty"`
 	OpenToMentor   bool      `json:"open_to_mentor"`
 	OpenMentor     bool      `json:"openToMentor"`
+	AccountRole    string    `json:"role,omitempty"`
+	IsVerified     bool      `json:"is_verified"`
 	Skills         []string  `json:"skills"`
 	CreatedAt      time.Time `json:"created_at"`
 }

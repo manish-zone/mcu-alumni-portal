@@ -64,7 +64,10 @@ func (s *Service) Endpoints() []registry.EndpointSpec {
 func (s *Service) HealthCheck() map[string]interface{} {
 	var mentors, requests, memories, initiatives int
 	var totalRaised float64
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM alumni_profiles WHERE open_to_mentor = 1").Scan(&mentors)
+	_ = s.db.QueryRow(`
+		SELECT COUNT(*) FROM alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE u.is_active = 1 AND LOWER(COALESCE(u.role, '')) != 'admin' AND p.open_to_mentor = 1`).Scan(&mentors)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM mentorship_requests").Scan(&requests)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM campus_memories").Scan(&memories)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM giving_initiatives WHERE status = 'active'").Scan(&initiatives)
@@ -124,6 +127,8 @@ func (s *Service) MountRoutes(api chi.Router) {
 		r.Use(s.reg.Middleware(s.ID(), s.Version()))
 
 		r.Get("/", s.memoryHandler.List)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Post("/", s.memoryHandler.Create)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Delete("/{id}", s.memoryHandler.Delete)
 	})
 
 	// /api/giving/*

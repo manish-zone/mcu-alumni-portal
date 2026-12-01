@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 
 class AppTheme {
-  static ThemeData get lightTheme {
+  static final ThemeData lightTheme = _buildLightTheme();
+
+  static ThemeData _buildLightTheme() {
     return ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
@@ -117,17 +119,18 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.white,
-        indicatorColor: AppColors.primaryNavy.withOpacity(0.1),
+        height: 66,
+        indicatorColor: AppColors.primaryNavy.withValues(alpha: 0.08),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return GoogleFonts.inter(
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w700,
               color: AppColors.primaryNavy,
             );
           }
           return GoogleFonts.inter(
-            fontSize: 12,
+            fontSize: 11.5,
             fontWeight: FontWeight.w500,
             color: AppColors.textSecondary,
           );

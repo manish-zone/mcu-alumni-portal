@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../models/job_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/jobs_provider.dart';
 
 class JobsScreen extends StatelessWidget {
@@ -10,6 +11,13 @@ class JobsScreen extends StatelessWidget {
   static const List<String> filters = ['All', 'Full-time', 'Internship', 'Remote'];
 
   void _showApplyModal(BuildContext context, JobModel job) {
+    final user = context.read<AuthProvider>().user;
+    final nameController = TextEditingController(text: user?.name ?? '');
+    final emailController = TextEditingController(text: user?.email ?? '');
+    final portfolioController = TextEditingController(text: user?.linkedinUrl ?? '');
+    final noteController = TextEditingController();
+    var isSubmitting = false;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -17,80 +25,149 @@ class JobsScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Apply for ${job.title}',
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Apply for ${job.title}',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primaryNavy,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'at ${job.company} • ${job.location}',
                       style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryNavy,
+                        fontSize: 13,
+                        color: AppColors.primaryLight,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
-                ],
-              ),
-              Text(
-                'at ${job.company} • ${job.location}',
-                style: const TextStyle(fontSize: 13, color: AppColors.primaryLight, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 16),
-              const TextField(
-                decoration: InputDecoration(
-                  labelText: 'Candidate Full Name',
-                ),
-              ),
-              const SizedBox(height: 12),
-              const TextField(
-                decoration: InputDecoration(
-                  labelText: 'Portfolio / Resume / LinkedIn Link',
-                ),
-              ),
-              const SizedBox(height: 12),
-              const TextField(
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: 'Why are you a great fit for this referral?',
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        backgroundColor: AppColors.primaryNavy,
-                        content: Text('Referral application submitted for ${job.title}!'),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Candidate Full Name *',
                       ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accentSaffron,
-                  ),
-                  child: const Text('Submit Application'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Candidate Email *',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: portfolioController,
+                      decoration: const InputDecoration(
+                        labelText: 'Portfolio / Resume / LinkedIn Link',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: noteController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Why are you a great fit for this referral?',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final cName = nameController.text.trim();
+                                final cEmail = emailController.text.trim();
+                                if (cName.isEmpty || cEmail.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      backgroundColor: AppColors.error,
+                                      content: Text('Please enter your name and email.'),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setModalState(() => isSubmitting = true);
+                                final res = await context.read<JobsProvider>().applyForJob(
+                                  job: job,
+                                  applicantName: cName,
+                                  applicantEmail: cEmail,
+                                  portfolioUrl: portfolioController.text,
+                                  coverNote: noteController.text,
+                                );
+                                if (!ctx.mounted) return;
+                                setModalState(() => isSubmitting = false);
+                                if (res['success'] == true) {
+                                  Navigator.of(ctx).pop();
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: AppColors.primaryNavy,
+                                      content: Text(
+                                        res['message']?.toString() ??
+                                            'Referral application submitted for ${job.title}!',
+                                      ),
+                                    ),
+                                  );
+                                } else {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: AppColors.error,
+                                      content: Text(
+                                        res['message']?.toString() ?? 'Application failed.',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.accentSaffron,
+                        ),
+                        child: isSubmitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Submit Application'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -145,12 +222,26 @@ class JobsScreen extends StatelessWidget {
 
           // Jobs List
           Expanded(
-            child: jobs.isEmpty
-                ? const Center(child: Text('No job openings match this filter.'))
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    itemCount: jobs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 14),
+            child: RefreshIndicator(
+              color: AppColors.accentSaffron,
+              onRefresh: () => jobsProvider.fetchJobs(forceRediscover: true),
+              child: jobs.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: const [
+                        SizedBox(
+                          height: 260,
+                          child: Center(
+                            child: Text('No job openings match this filter.'),
+                          ),
+                        ),
+                      ],
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      itemCount: jobs.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 14),
                     itemBuilder: (context, index) {
                       final job = jobs[index];
                       return Container(
@@ -212,11 +303,25 @@ class JobsScreen extends StatelessWidget {
                               children: [
                                 const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMuted),
                                 const SizedBox(width: 4),
-                                Text(job.location, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Text(
+                                    job.location,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
                                 const Icon(Icons.payments_outlined, size: 14, color: AppColors.textMuted),
                                 const SizedBox(width: 4),
-                                Text(job.salary, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                                Flexible(
+                                  child: Text(
+                                    job.salary,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                                  ),
+                                ),
                               ],
                             ),
                             const SizedBox(height: 8),
@@ -272,6 +377,7 @@ class JobsScreen extends StatelessWidget {
                       );
                     },
                   ),
+            ),
           ),
         ],
       ),

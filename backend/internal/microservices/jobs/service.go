@@ -79,6 +79,7 @@ func (s *Service) MountRoutes(api chi.Router) {
 		})
 
 		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Post("/", s.handler.Create)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Put("/{id}/status", s.handler.UpdateJobStatus)
 		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Delete("/{id}", s.handler.Delete)
 		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Post("/{id}/referral", s.handler.RequestReferral)
 

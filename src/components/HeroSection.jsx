@@ -174,8 +174,8 @@ export const HeroSection = ({ onOpenAuth, onSearchQueryChange, searchQuery, onOp
 
   const liveNetworkTicker =
     lang === 'hi'
-      ? (portalContent?.heroNetworkTickerHi || `🟢 लाइव नेटवर्क: ${portalContent?.alumniCount || '38,000+'} सत्यापित पूर्व छात्र विश्वभर के मीडिया एवं IT संस्थानों में`)
-      : (portalContent?.heroNetworkTickerEn || `🟢 Live Network: ${portalContent?.alumniCount || '38,000+'} Verified Alumni across Global Media & Tech Enterprises`);
+      ? (portalContent?.heroNetworkTickerHi || `🟢 लाइव नेटवर्क: ${portalContent?.alumniCount || '5000+'} सत्यापित पूर्व छात्र विश्वभर के मीडिया एवं IT संस्थानों में`)
+      : (portalContent?.heroNetworkTickerEn || `🟢 Live Network: ${portalContent?.alumniCount || '5000+'} Verified Alumni across Global Media & Tech Enterprises`);
 
   const basePulses =
     lang === 'hi'

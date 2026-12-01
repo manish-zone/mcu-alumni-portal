@@ -18,7 +18,7 @@ export const translations = {
       badge: "35 Years of Media Excellence (1990 - 2026)",
       titlePrefix: "Where Indian Media Finds Its",
       titleHighlight: "Voice & Conscience",
-      description: "Makhanlal Chaturvedi National University of Journalism and Communication brings together 5,000+ editors, IT professionals, and tech services shaping public discourse across the globe.",
+      description: "Makhanlal Chaturvedi National University of Journalism and Communication connecting 5,000+ tech enthusiasts, developers, innovators, and IT professionals driving the future of technology.",
       ctaPrimary: "Explore Alumni Directory",
       ctaSecondary: "Register as Alumni",
       ctaMentor: "Find a Mentor",

@@ -215,7 +215,9 @@ func (h *MentorshipHandler) GetMyRequests(w http.ResponseWriter, r *http.Request
 
 	var args []interface{}
 
-	if role == "mentee" {
+	if role == "admin" && isAdminUser(h.db, r) {
+		// Admin views all mentorship requests across the portal
+	} else if role == "mentee" {
 		target := menteeEmail
 		if target == "" {
 			target = userEmail
@@ -314,7 +316,10 @@ func (h *MentorshipHandler) ListRequests(w http.ResponseWriter, r *http.Request)
 	list := h.scanMentorshipRows(rows)
 
 	var availableMentors int
-	_ = h.db.QueryRow("SELECT COUNT(*) FROM alumni_profiles WHERE open_to_mentor = 1").Scan(&availableMentors)
+	_ = h.db.QueryRow(`
+		SELECT COUNT(*) FROM alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE u.is_active = 1 AND LOWER(COALESCE(u.role, '')) != 'admin' AND p.open_to_mentor = 1`).Scan(&availableMentors)
 
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"microservice":      "engagement-service",

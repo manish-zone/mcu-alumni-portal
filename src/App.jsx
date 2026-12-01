@@ -261,6 +261,14 @@ function MainApp() {
           const dbFiltered = data.filter((d) => {
             if (seenIds.has(String(d.id))) return false;
             const dEmail = (d.email || '').trim().toLowerCase();
+            const dRole = String(d.role || '').trim().toLowerCase();
+            if (
+              dRole === 'admin' ||
+              d.is_admin ||
+              ['admin@mcu.ac.in', 'registrar@mcu.ac.in', 'vc@mcu.ac.in'].includes(dEmail)
+            ) {
+              return false;
+            }
             const isAutoPlaceholder =
               d.degree === 'Master of Journalism (MJ)' &&
               (d.current_role === 'Media Professional' || d.currentRole === 'Media Professional') &&

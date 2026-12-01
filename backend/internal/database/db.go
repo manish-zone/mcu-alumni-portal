@@ -9,6 +9,7 @@ import (
 	"mcu-alumni-backend/internal/config"
 
 	_ "github.com/go-sql-driver/mysql"
+	"golang.org/x/crypto/bcrypt"
 )
 
 func Connect(cfg *config.Config) (*sql.DB, error) {
@@ -178,4 +179,46 @@ func autoMigrate(db *sql.DB) {
 	}
 	_, _ = db.Exec("ALTER TABLE mentorship_requests MODIFY COLUMN mentor_alumni_id INT UNSIGNED NULL DEFAULT NULL")
 	_, _ = db.Exec("ALTER TABLE mentorship_requests MODIFY COLUMN status VARCHAR(32) NOT NULL DEFAULT 'pending'")
+
+	// 7. Upgrade media columns to LONGTEXT for high-resolution gallery uploads (base64 / data URI)
+	_, _ = db.Exec("ALTER TABLE alumni_profiles MODIFY COLUMN avatar_url LONGTEXT DEFAULT NULL")
+	_, _ = db.Exec("ALTER TABLE campus_memories MODIFY COLUMN image_url LONGTEXT NOT NULL")
+	_, _ = db.Exec("ALTER TABLE events MODIFY COLUMN banner_url LONGTEXT DEFAULT NULL")
+
+	// 8. Ensure portal_settings table exists for Admin broadcast notice & portal config
+	_, _ = db.Exec(`CREATE TABLE IF NOT EXISTS portal_settings (
+		setting_key VARCHAR(64) PRIMARY KEY,
+		setting_value LONGTEXT,
+		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`)
+
+	// 9. Ensure primary Portal Administrator user exists for JWT Admin Login
+	var adminCount int
+	_ = db.QueryRow("SELECT COUNT(*) FROM users WHERE email = 'admin@mcu.ac.in'").Scan(&adminCount)
+	if adminCount == 0 {
+		if hash, err := bcrypt.GenerateFromPassword([]byte("Admin@1990"), bcrypt.DefaultCost); err == nil {
+			if res, err := db.Exec(`
+				INSERT INTO users (email, password_hash, role, is_verified, is_active, auth_provider)
+				VALUES ('admin@mcu.ac.in', ?, 'admin', 1, 1, 'local')`, string(hash)); err == nil {
+				if uid, lerr := res.LastInsertId(); lerr == nil && uid > 0 {
+					_, _ = db.Exec(`
+						INSERT INTO alumni_profiles (user_id, first_name, last_name, batch_year, degree, department_id, campus_id, current_role, company, location, open_to_mentor)
+						VALUES (?, 'MCU', 'Administrator', 1990, 'Administration', 1, 1, 'Alumni Portal Administrator', 'Makhanlal Chaturvedi National University, Bhopal', 'Bishenkhedi, Bhopal', 0)`, uid)
+					log.Printf("✅ Seeded default Portal Administrator account: admin@mcu.ac.in")
+				}
+			}
+		}
+	}
+	_, _ = db.Exec(`
+		UPDATE alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		SET p.open_to_mentor = 0
+		WHERE LOWER(COALESCE(u.role, '')) = 'admin'
+		   OR LOWER(u.email) IN ('admin@mcu.ac.in', 'registrar@mcu.ac.in', 'vc@mcu.ac.in')`)
+
+	// Sync any cached 38,000+ default notice strings in portal_settings to 5000+
+	_, _ = db.Exec(`
+		UPDATE portal_settings
+		SET setting_value = REPLACE(REPLACE(setting_value, '38,000+', '5000+'), '38,000', '5000')
+		WHERE setting_key = 'broadcast_notice' AND setting_value LIKE '%38,000%'`)
 }

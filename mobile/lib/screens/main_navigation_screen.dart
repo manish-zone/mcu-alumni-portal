@@ -42,53 +42,64 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
-        children: _screens,
+        children: List<Widget>.generate(
+          _screens.length,
+          (i) => TickerMode(
+            enabled: i == _selectedIndex,
+            child: RepaintBoundary(child: _screens[i]),
+          ),
+          growable: false,
+        ),
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: Colors.white,
           border: const Border(
-            top: BorderSide(color: AppColors.glassBorder, width: 1.2),
+            top: BorderSide(color: AppColors.glassBorder, width: 1.0),
           ),
           boxShadow: [
             BoxShadow(
-              color: AppColors.skyAccent.withValues(alpha: 0.12),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
+              color: AppColors.skyAccent.withValues(alpha: 0.10),
+              blurRadius: 12,
+              offset: const Offset(0, -3),
             ),
           ],
         ),
         child: SafeArea(
+          top: false,
+          bottom: true,
           child: NavigationBar(
+            height: 66,
             selectedIndex: _selectedIndex,
             onDestinationSelected: _onItemTapped,
             backgroundColor: Colors.white,
             elevation: 0,
-            indicatorColor: AppColors.primaryNavy.withValues(alpha: 0.1),
+            indicatorColor: AppColors.primaryNavy.withValues(alpha: 0.08),
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
             destinations: const [
               NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home, color: AppColors.royalNavyDark),
+                icon: Icon(Icons.home_outlined, size: 23),
+                selectedIcon: Icon(Icons.home, color: AppColors.royalNavyDark, size: 23),
                 label: 'Home',
               ),
               NavigationDestination(
-                icon: Icon(Icons.groups_outlined),
-                selectedIcon: Icon(Icons.groups, color: AppColors.royalNavyDark),
+                icon: Icon(Icons.groups_outlined, size: 23),
+                selectedIcon: Icon(Icons.groups, color: AppColors.royalNavyDark, size: 23),
                 label: 'Directory',
               ),
               NavigationDestination(
-                icon: Icon(Icons.work_outline),
-                selectedIcon: Icon(Icons.work, color: AppColors.royalNavyDark),
+                icon: Icon(Icons.work_outline, size: 23),
+                selectedIcon: Icon(Icons.work, color: AppColors.royalNavyDark, size: 23),
                 label: 'Jobs Hub',
               ),
               NavigationDestination(
-                icon: Icon(Icons.event_outlined),
-                selectedIcon: Icon(Icons.event, color: AppColors.royalNavyDark),
+                icon: Icon(Icons.event_outlined, size: 23),
+                selectedIcon: Icon(Icons.event, color: AppColors.royalNavyDark, size: 23),
                 label: 'Abhyuday',
               ),
               NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person, color: AppColors.royalNavyDark),
+                icon: Icon(Icons.person_outline, size: 23),
+                selectedIcon: Icon(Icons.person, color: AppColors.royalNavyDark, size: 23),
                 label: 'Profile',
               ),
             ],

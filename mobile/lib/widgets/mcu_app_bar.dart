@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../providers/language_provider.dart';
 import '../providers/auth_provider.dart';
+import '../screens/auth/login_screen.dart';
 import '../screens/directory/alumni_directory_screen.dart';
 import '../screens/profile/profile_screen.dart';
 
@@ -17,6 +18,16 @@ class MCUAppBar extends StatelessWidget implements PreferredSizeWidget {
     final langProvider = context.watch<LanguageProvider>();
     final authProvider = context.watch<AuthProvider>();
     final isHindi = langProvider.isHindi;
+    final isAuthenticated = authProvider.isAuthenticated && authProvider.user != null;
+
+    // Get first character of user's name (e.g. 'M' for Manish)
+    String userInitial = 'U';
+    if (isAuthenticated) {
+      final name = authProvider.user!.name.trim();
+      if (name.isNotEmpty) {
+        userInitial = name[0].toUpperCase();
+      }
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -45,6 +56,7 @@ class MCUAppBar extends StatelessWidget implements PreferredSizeWidget {
                 height: 40,
                 child: Image.asset(
                   'assets/images/mcu-logo.png',
+                  cacheWidth: 160,
                   fit: BoxFit.contain,
                   errorBuilder: (_, __, ___) => Container(
                     decoration: BoxDecoration(
@@ -126,8 +138,8 @@ class MCUAppBar extends StatelessWidget implements PreferredSizeWidget {
                   );
                 },
                 child: Container(
-                  width: 35,
-                  height: 35,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(10),
@@ -150,67 +162,127 @@ class MCUAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ),
 
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
 
-              // 4. Aqua Glass Language Switcher Button (English / हिंदी)
-              GestureDetector(
-                onTap: () => langProvider.toggleLanguage(),
-                child: Container(
-                  height: 35,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    gradient: AppColors.aquaGlassButtonGradient,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.glassBorder.withValues(alpha: 0.7)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.skyAccent.withValues(alpha: 0.25),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
+              // 4. In Place of Hindi Button: Sign In Icon Button (Guest) OR Name Initial Avatar (Logged In)
+              if (!isAuthenticated)
+                GestureDetector(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    );
+                  },
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFF003366),
+                          Color(0xFF002244),
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.language_rounded, color: AppColors.goldAccent, size: 14),
-                      const SizedBox(width: 4),
-                      Text(
-                        isHindi ? 'EN' : 'हिंदी',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: const Color(0xFFFDE68A).withValues(alpha: 0.55),
+                        width: 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.royalNavyDark.withValues(alpha: 0.25),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.person_rounded,
+                          color: AppColors.goldAccent,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          isHindi ? 'लॉगिन' : 'Sign In',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-
-              // 5. User Avatar (If logged in)
-              if (authProvider.isAuthenticated && authProvider.user != null) ...[
-                const SizedBox(width: 6),
+                )
+              else
                 GestureDetector(
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const ProfileScreen()),
                     );
                   },
-                  child: CircleAvatar(
-                    radius: 14,
-                    backgroundColor: AppColors.primaryNavy,
-                    child: Text(
-                      authProvider.user!.name.isNotEmpty ? authProvider.user!.name[0].toUpperCase() : 'U',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFF002244),
+                          Color(0xFF003366),
+                          Color(0xFF0284C7),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B), // Executive Gold Rim
+                        width: 1.8,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.royalNavyDark.withValues(alpha: 0.35),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Center(
+                          child: Text(
+                            userInitial,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w900,
+                              fontFamily: 'serif',
+                            ),
+                          ),
+                        ),
+                        // Online green verification beacon dot
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              color: AppColors.successGreen,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1.5),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
             ],
           ),
         ),

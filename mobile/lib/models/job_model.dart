@@ -1,5 +1,6 @@
 class JobModel {
   final int id;
+  final int? postedByUserId;
   final String title;
   final String company;
   final String? companyLogoUrl;
@@ -15,6 +16,7 @@ class JobModel {
 
   JobModel({
     required this.id,
+    this.postedByUserId,
     required this.title,
     required this.company,
     this.companyLogoUrl,
@@ -38,6 +40,9 @@ class JobModel {
 
     return JobModel(
       id: parseInt(json['id'] ?? 0),
+      postedByUserId: json['posted_by_user_id'] != null
+          ? parseInt(json['posted_by_user_id'])
+          : null,
       title: json['title']?.toString() ?? 'Job Opportunity',
       company: json['company_name']?.toString() ?? json['company']?.toString() ?? 'MCU Alumni Referral',
       companyLogoUrl: json['company_logo_url']?.toString(),

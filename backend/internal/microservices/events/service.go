@@ -72,9 +72,12 @@ func (s *Service) MountRoutes(api chi.Router) {
 			res["metrics"] = s.reg.GetMetrics(s.ID())
 			writeJSON(w, http.StatusOK, res)
 		})
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Post("/", s.handler.Create)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Get("/rsvps", s.handler.ListAllRSVPs)
 		r.Get("/{id}", s.handler.GetByID)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Delete("/{id}", s.handler.Delete)
 		r.Get("/{id}/rsvp", s.handler.GetRSVPs)
-		r.With(middleware.AuthMiddleware(s.cfg.JWTSecret)).Post("/{id}/rsvp", s.handler.RSVP)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Post("/{id}/rsvp", s.handler.RSVP)
 	})
 }
 

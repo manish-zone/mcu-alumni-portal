@@ -4,17 +4,17 @@ import { translations } from '../data/translations';
 export const PORTAL_CONTENT_KEY = 'mcu_portal_content_settings';
 
 export const DEFAULT_PORTAL_CONTENT = {
-  alumniCount: '38,000+',
+  alumniCount: '5000+',
   directoryTitleEn: 'Global Alumni Directory',
   directoryTitleHi: 'वैश्विक पूर्व छात्र निर्देशिका',
-  directorySubtitleEn: 'Search and connect with over 38,000 media and tech professionals worldwide.',
-  directorySubtitleHi: 'विश्वभर में कार्यरत 38,000+ पूर्व छात्रों से सीधे जुड़ें और संपर्क सूत्र स्थापित करें।',
-  heroNetworkTickerEn: '🟢 Live Network: 38,000+ Verified Alumni across Global Media & Tech Enterprises',
-  heroNetworkTickerHi: '🟢 लाइव नेटवर्क: 38,000+ सत्यापित पूर्व छात्र विश्वभर के मीडिया एवं IT संस्थानों में',
-  heroDescriptionEn: 'Makhanlal Chaturvedi National University of Journalism and Communication brings together 38,000+ editors, broadcasters, filmmakers, PR leaders, and media-tech pioneers shaping public discourse across the globe.',
-  heroDescriptionHi: 'माखनलाल चतुर्वेदी राष्ट्रीय पत्रकारिता एवं संचार विश्वविद्यालय के 38,000+ से अधिक संपादक, टीवी एंकर, फिल्म निर्माता, जनसंपर्क निदेशक व मीडिया-टेक विशेषज्ञ वैश्विक फलक पर राष्ट्र का गौरव बढ़ा रहे हैं।',
-  footerDescEn: "Asia's first national university dedicated to journalism and mass communication (estd. 1990). Connecting 38,000+ alumni across leading national and international media houses, broadcasting networks, and creative institutions.",
-  footerDescHi: 'एशिया का प्रथम पत्रकारिता एवं संचार विश्वविद्यालय (स्थापना 1990)। 38,000 से अधिक पूर्व छात्र देश एवं दुनिया के प्रमुख मीडिया, प्रसारण, जनसंपर्क एवं तकनीकी संस्थानों में सेवारत हैं।',
+  directorySubtitleEn: 'Search and connect with over 5000 media and tech professionals worldwide.',
+  directorySubtitleHi: 'विश्वभर में कार्यरत 5000+ पूर्व छात्रों से सीधे जुड़ें और संपर्क सूत्र स्थापित करें।',
+  heroNetworkTickerEn: '🟢 Live Network: 5000+ Verified Alumni across Global Media & Tech Enterprises',
+  heroNetworkTickerHi: '🟢 लाइव नेटवर्क: 5000+ सत्यापित पूर्व छात्र विश्वभर के मीडिया एवं IT संस्थानों में',
+  heroDescriptionEn: 'Makhanlal Chaturvedi National University of Journalism and Communication connecting 5,000+ tech enthusiasts, developers, innovators, and IT professionals driving the future of technology.',
+  heroDescriptionHi: 'माखनलाल चतुर्वेदी राष्ट्रीय पत्रकारिता एवं संचार विश्वविद्यालय देश-विदेश में कार्यरत 5,000+ टेक उत्साही, डेवलपर्स, इनोवेटर्स एवं IT विशेषज्ञों को जोड़ता है जो तकनीक के भविष्य को दिशा दे रहे हैं।',
+  footerDescEn: "Asia's first national university dedicated to journalism and mass communication (estd. 1990). Connecting 5000+ alumni across leading national and international media houses, broadcasting networks, and creative institutions.",
+  footerDescHi: 'एशिया का प्रथम पत्रकारिता एवं संचार विश्वविद्यालय (स्थापना 1990)। 5000 से अधिक पूर्व छात्र देश एवं दुनिया के प्रमुख मीडिया, प्रसारण, जनसंपर्क एवं तकनीकी संस्थानों में सेवारत हैं।',
 };
 
 const LanguageContext = createContext(null);
@@ -26,7 +26,18 @@ export const LanguageProvider = ({ children }) => {
     try {
       const stored = localStorage.getItem(PORTAL_CONTENT_KEY);
       if (stored) {
-        return { ...DEFAULT_PORTAL_CONTENT, ...JSON.parse(stored) };
+        const cleaned = stored
+          .replace(/38,000\+/g, '5000+')
+          .replace(/38,000/g, '5000');
+        const parsed = JSON.parse(cleaned);
+        if (
+          typeof parsed.heroDescriptionEn === 'string' &&
+          parsed.heroDescriptionEn.includes('shaping public discourse across the globe')
+        ) {
+          parsed.heroDescriptionEn = DEFAULT_PORTAL_CONTENT.heroDescriptionEn;
+          parsed.heroDescriptionHi = DEFAULT_PORTAL_CONTENT.heroDescriptionHi;
+        }
+        return { ...DEFAULT_PORTAL_CONTENT, ...parsed };
       }
     } catch {}
     return DEFAULT_PORTAL_CONTENT;

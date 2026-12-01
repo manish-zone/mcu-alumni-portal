@@ -7,21 +7,25 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"mcu-alumni-backend/internal/config"
 	"mcu-alumni-backend/internal/handlers"
+	"mcu-alumni-backend/internal/middleware"
 	"mcu-alumni-backend/internal/registry"
 )
 
 // Service encapsulates the Alumni Directory & University Metadata Microservice (/api/alumni/* & /api/meta/*).
 type Service struct {
 	db            *sql.DB
+	cfg           *config.Config
 	alumniHandler *handlers.AlumniHandler
 	metaHandler   *handlers.MetaHandler
 	reg           *registry.ServiceRegistry
 }
 
-func NewService(db *sql.DB, reg *registry.ServiceRegistry) *Service {
+func NewService(db *sql.DB, cfg *config.Config, reg *registry.ServiceRegistry) *Service {
 	return &Service{
 		db:            db,
+		cfg:           cfg,
 		alumniHandler: handlers.NewAlumniHandler(db),
 		metaHandler:   handlers.NewMetaHandler(db),
 		reg:           reg,
@@ -50,7 +54,10 @@ func (s *Service) Endpoints() []registry.EndpointSpec {
 
 func (s *Service) HealthCheck() map[string]interface{} {
 	var totalProfiles, totalCampuses, totalDepts int
-	_ = s.db.QueryRow("SELECT COUNT(*) FROM alumni_profiles").Scan(&totalProfiles)
+	_ = s.db.QueryRow(`
+		SELECT COUNT(*) FROM alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE u.is_active = 1 AND LOWER(COALESCE(u.role, '')) != 'admin'`).Scan(&totalProfiles)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM campuses WHERE is_active = 1").Scan(&totalCampuses)
 	_ = s.db.QueryRow("SELECT COUNT(*) FROM departments").Scan(&totalDepts)
 
@@ -75,7 +82,12 @@ func (s *Service) MountRoutes(api chi.Router) {
 			res["metrics"] = s.reg.GetMetrics(s.ID())
 			writeJSON(w, http.StatusOK, res)
 		})
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Post("/", s.alumniHandler.CreateByAdmin)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Post("/verify-all", s.alumniHandler.BulkVerifyAlumni)
 		r.Get("/{id}", s.alumniHandler.GetAlumniByID)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Put("/{id}/verify", s.alumniHandler.VerifyAlumni)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Put("/{id}/mentor", s.alumniHandler.ToggleMentor)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Delete("/{id}", s.alumniHandler.DeleteAlumni)
 	})
 
 	// /api/meta/*
@@ -86,6 +98,8 @@ func (s *Service) MountRoutes(api chi.Router) {
 		r.Get("/campuses", s.metaHandler.GetCampuses)
 		r.Get("/departments", s.metaHandler.GetDepartments)
 		r.Get("/stats", s.metaHandler.GetStats)
+		r.Get("/broadcast", s.metaHandler.GetBroadcast)
+		r.With(middleware.OptionalAuthMiddleware(s.cfg.JWTSecret)).Put("/broadcast", s.metaHandler.UpdateBroadcast)
 	})
 }
 

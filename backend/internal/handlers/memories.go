@@ -2,10 +2,14 @@ package handlers
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"mcu-alumni-backend/internal/models"
+
+	"github.com/go-chi/chi/v5"
 )
 
 type MemoryHandler struct {
@@ -87,4 +91,76 @@ func (h *MemoryHandler) List(w http.ResponseWriter, r *http.Request) {
 		list = []models.CampusMemory{}
 	}
 	respondJSON(w, http.StatusOK, list)
+}
+
+func (h *MemoryHandler) Create(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	var req struct {
+		Title        string `json:"title"`
+		HindiTitle   string `json:"hindi_title"`
+		Category     string `json:"category"`
+		AcademicYear string `json:"academic_year"`
+		Description  string `json:"description"`
+		ImageURL     string `json:"image_url"`
+		Credit       string `json:"credit"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+	if strings.TrimSpace(req.Title) == "" || strings.TrimSpace(req.ImageURL) == "" {
+		respondError(w, http.StatusBadRequest, "Title and image are required")
+		return
+	}
+	if strings.TrimSpace(req.HindiTitle) == "" {
+		req.HindiTitle = req.Title
+	}
+	if strings.TrimSpace(req.Category) == "" {
+		req.Category = "Computer Department"
+	}
+	if strings.TrimSpace(req.AcademicYear) == "" {
+		req.AcademicYear = "2026"
+	}
+	if strings.TrimSpace(req.Credit) == "" {
+		req.Credit = "MCU Official Archive"
+	}
+	slug := generateSlug(req.Title)
+	res, err := h.db.Exec(`
+		INSERT INTO campus_memories (slug, title, hindi_title, category, academic_year, campus_id, description, image_url, credit, display_order)
+		VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, 0)`,
+		slug, req.Title, req.HindiTitle, req.Category, req.AcademicYear, req.Description, req.ImageURL, req.Credit)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to save campus memory")
+		return
+	}
+	id, _ := res.LastInsertId()
+	respondJSON(w, http.StatusCreated, map[string]interface{}{
+		"success": true,
+		"id":      id,
+		"message": "Campus memory uploaded to archive!",
+	})
+}
+
+func (h *MemoryHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || id <= 0 {
+		respondError(w, http.StatusBadRequest, "Invalid memory ID")
+		return
+	}
+	if _, err := h.db.Exec("DELETE FROM campus_memories WHERE id = ?", id); err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to delete memory")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"id":      id,
+		"message": "Campus memory removed.",
+	})
 }

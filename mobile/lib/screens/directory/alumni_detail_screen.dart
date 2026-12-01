@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_colors.dart';
 import '../../models/alumni_model.dart';
+import '../../providers/alumni_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../widgets/smart_avatar.dart';
 
 class AlumniDetailScreen extends StatelessWidget {
   final AlumniModel alumnus;
@@ -24,6 +28,13 @@ class AlumniDetailScreen extends StatelessWidget {
   }
 
   void _showMentorshipModal(BuildContext context) {
+    final user = context.read<AuthProvider>().user;
+    final nameController = TextEditingController(text: user?.name ?? '');
+    final emailController = TextEditingController(text: user?.email ?? '');
+    final topicController = TextEditingController();
+    final messageController = TextEditingController();
+    var isSubmitting = false;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -31,73 +42,142 @@ class AlumniDetailScreen extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Request 1-on-1 Mentorship',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryNavy,
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Request 1-on-1 Mentorship',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryNavy,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.of(ctx).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Connect with ${alumnus.name} for career guidance and portfolio reviews.',
-                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              const TextField(
-                decoration: InputDecoration(
-                  labelText: 'Discussion Topic (e.g. Media Production / Tech / Newsroom)',
-                ),
-              ),
-              const SizedBox(height: 12),
-              const TextField(
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: 'Your Message & Background',
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        backgroundColor: AppColors.primaryNavy,
-                        content: Text('Mentorship request sent to ${alumnus.name}!'),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Connect with ${alumnus.name} for career guidance and portfolio reviews.',
+                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Your Full Name *',
                       ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accentSaffron,
-                  ),
-                  child: const Text('Send Mentorship Request'),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Your Email Address *',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: topicController,
+                      decoration: const InputDecoration(
+                        labelText: 'Discussion Topic (e.g. System Design / Tech) *',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: messageController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Your Message & Background',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final mName = nameController.text.trim();
+                                final mEmail = emailController.text.trim();
+                                final topic = topicController.text.trim();
+                                final msg = messageController.text.trim();
+                                if (mName.isEmpty || mEmail.isEmpty || topic.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      backgroundColor: AppColors.error,
+                                      content: Text('Please enter your name, email, and topic.'),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                setModalState(() => isSubmitting = true);
+                                final res = await context.read<AlumniProvider>().requestMentorship(
+                                  mentor: alumnus,
+                                  menteeName: mName,
+                                  menteeEmail: mEmail,
+                                  topic: topic,
+                                  message: msg,
+                                  menteeStatus: user?.role == 'alumni' ? 'Alumni' : 'Student',
+                                );
+                                if (!ctx.mounted) return;
+                                setModalState(() => isSubmitting = false);
+                                if (res['success'] == true) {
+                                  Navigator.of(ctx).pop();
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: AppColors.primaryNavy,
+                                      content: Text(res['message']?.toString() ?? 'Request sent!'),
+                                    ),
+                                  );
+                                } else {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: AppColors.error,
+                                      content: Text(res['message']?.toString() ?? 'Failed to send request.'),
+                                    ),
+                                  );
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.accentSaffron,
+                        ),
+                        child: isSubmitting
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text('Send Mentorship Request'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -107,7 +187,7 @@ class AlumniDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Alumnus Profile'),
+        title: Text(alumnus.isStudent ? 'Student Profile' : 'Alumnus Profile'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -125,39 +205,54 @@ class AlumniDetailScreen extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  CircleAvatar(
-                    radius: 46,
-                    backgroundColor: AppColors.primaryNavy.withOpacity(0.1),
-                    backgroundImage: alumnus.avatarUrl != null
-                        ? NetworkImage(alumnus.avatarUrl!)
-                        : null,
-                    child: alumnus.avatarUrl == null
-                        ? Text(
-                            alumnus.name.isNotEmpty ? alumnus.name[0] : 'A',
-                            style: const TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryNavy,
-                            ),
-                          )
-                        : null,
+                  FramedMemberAvatar(
+                    imageUrl: alumnus.avatarUrl,
+                    name: alumnus.name,
+                    subtitle: '${alumnus.currentRole} • ${alumnus.company}',
+                    size: 108,
+                    isStudent: alumnus.isStudent,
+                    showStarBadge: !alumnus.isStudent,
                   ),
                   const SizedBox(height: 14),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        alumnus.name,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.primaryNavy,
+                      Flexible(
+                        child: Text(
+                          alumnus.name,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.primaryNavy,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),
                       const Icon(Icons.verified, size: 20, color: AppColors.success),
                     ],
                   ),
+                  if (alumnus.isStudent) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE0F2FE),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'CURRENT MCU STUDENT',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0369A1),
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ],
                   if (alumnus.hindiName != null) ...[
                     const SizedBox(height: 2),
                     Text(
@@ -172,6 +267,7 @@ class AlumniDetailScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     alumnus.currentRole,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -180,6 +276,7 @@ class AlumniDetailScreen extends StatelessWidget {
                   ),
                   Text(
                     alumnus.company,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -192,9 +289,13 @@ class AlumniDetailScreen extends StatelessWidget {
                     children: [
                       const Icon(Icons.location_on, size: 14, color: AppColors.textMuted),
                       const SizedBox(width: 4),
-                      Text(
-                        alumnus.location,
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      Flexible(
+                        child: Text(
+                          alumnus.location,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        ),
                       ),
                     ],
                   ),

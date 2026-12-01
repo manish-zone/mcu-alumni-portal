@@ -39,6 +39,8 @@ class _MCULiveMarqueeState extends State<MCULiveMarquee>
       await Future.delayed(const Duration(milliseconds: 800));
       if (!mounted || !_scrollController.hasClients) break;
 
+      if (!TickerMode.of(context)) continue;
+
       final maxScroll = _scrollController.position.maxScrollExtent;
       if (maxScroll <= 0) continue;
 
@@ -64,7 +66,8 @@ class _MCULiveMarqueeState extends State<MCULiveMarquee>
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return RepaintBoundary(
+      child: Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
@@ -137,6 +140,7 @@ class _MCULiveMarqueeState extends State<MCULiveMarquee>
             ),
           ),
         ],
+      ),
       ),
     );
   }

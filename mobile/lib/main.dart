@@ -13,6 +13,11 @@ import 'screens/splash/splash_screen.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Keep decoded bitmap memory cleanly bounded for smooth scrolling
+  PaintingBinding.instance.imageCache
+    ..maximumSizeBytes = 64 << 20
+    ..maximumSize = 200;
+
   // Set system navigation & status bar styling
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(

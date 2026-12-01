@@ -2,7 +2,9 @@ package handlers
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
+	"strings"
 
 	"mcu-alumni-backend/internal/models"
 )
@@ -68,8 +70,14 @@ func (h *MetaHandler) GetDepartments(w http.ResponseWriter, r *http.Request) {
 func (h *MetaHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 	var stats models.DashboardStats
 
-	_ = h.db.QueryRow("SELECT COUNT(*) FROM alumni_profiles").Scan(&stats.TotalAlumni)
-	_ = h.db.QueryRow("SELECT COUNT(*) FROM alumni_profiles WHERE open_to_mentor = 1").Scan(&stats.AvailableMentors)
+	_ = h.db.QueryRow(`
+		SELECT COUNT(*) FROM alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE u.is_active = 1 AND LOWER(COALESCE(u.role, '')) != 'admin'`).Scan(&stats.TotalAlumni)
+	_ = h.db.QueryRow(`
+		SELECT COUNT(*) FROM alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE u.is_active = 1 AND LOWER(COALESCE(u.role, '')) != 'admin' AND p.open_to_mentor = 1`).Scan(&stats.AvailableMentors)
 	_ = h.db.QueryRow("SELECT COUNT(*) FROM events WHERE status IN ('upcoming', 'ongoing')").Scan(&stats.UpcomingEvents)
 	_ = h.db.QueryRow("SELECT COUNT(*) FROM jobs WHERE status = 'active'").Scan(&stats.ActiveJobs)
 	_ = h.db.QueryRow("SELECT COUNT(*) FROM campus_memories").Scan(&stats.CampusMemories)
@@ -81,8 +89,14 @@ func (h *MetaHandler) GetStats(w http.ResponseWriter, r *http.Request) {
 // GetAllMeta returns all university metadata (campuses, departments, and stats) in a single response for GET /api/meta.
 func (h *MetaHandler) GetAllMeta(w http.ResponseWriter, r *http.Request) {
 	var stats models.DashboardStats
-	_ = h.db.QueryRow("SELECT COUNT(*) FROM alumni_profiles").Scan(&stats.TotalAlumni)
-	_ = h.db.QueryRow("SELECT COUNT(*) FROM alumni_profiles WHERE open_to_mentor = 1").Scan(&stats.AvailableMentors)
+	_ = h.db.QueryRow(`
+		SELECT COUNT(*) FROM alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE u.is_active = 1 AND LOWER(COALESCE(u.role, '')) != 'admin'`).Scan(&stats.TotalAlumni)
+	_ = h.db.QueryRow(`
+		SELECT COUNT(*) FROM alumni_profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE u.is_active = 1 AND LOWER(COALESCE(u.role, '')) != 'admin' AND p.open_to_mentor = 1`).Scan(&stats.AvailableMentors)
 	_ = h.db.QueryRow("SELECT COUNT(*) FROM events WHERE status IN ('upcoming', 'ongoing')").Scan(&stats.UpcomingEvents)
 	_ = h.db.QueryRow("SELECT COUNT(*) FROM jobs WHERE status = 'active'").Scan(&stats.ActiveJobs)
 	_ = h.db.QueryRow("SELECT COUNT(*) FROM campus_memories").Scan(&stats.CampusMemories)
@@ -124,5 +138,61 @@ func (h *MetaHandler) GetAllMeta(w http.ResponseWriter, r *http.Request) {
 		"stats":        stats,
 		"campuses":     campuses,
 		"departments":  departments,
+	})
+}
+
+func defaultBroadcastConfig() map[string]interface{} {
+	return map[string]interface{}{
+		"enabled":              true,
+		"badge":                "OFFICIAL NOTICE",
+		"text_en":              "📢 Abhyuday 2026: 35th National Alumni Conclave Delegate RSVP Now Open",
+		"text_hi":              "📢 अभ्युदय 2026: 35वां राष्ट्रीय पूर्व छात्र महाकुंभ पंजीयन प्रारंभ • सभागार, भोपाल",
+		"achievement_enabled":  false,
+		"achievement_badge":    "ALUMNI ACHIEVEMENT",
+		"achievement_text_en":  "🟢 Live Network: 5000+ Verified Alumni across Global Media & Tech Enterprises",
+		"achievement_text_hi":  "🟢 लाइव नेटवर्क: 5000+ सत्यापित पूर्व छात्र विश्वभर के मीडिया एवं IT संस्थानों में",
+	}
+}
+
+func (h *MetaHandler) GetBroadcast(w http.ResponseWriter, r *http.Request) {
+	var raw string
+	err := h.db.QueryRow("SELECT setting_value FROM portal_settings WHERE setting_key = 'broadcast_notice'").Scan(&raw)
+	if err == nil && strings.TrimSpace(raw) != "" {
+		var cfg map[string]interface{}
+		if json.Unmarshal([]byte(raw), &cfg) == nil {
+			respondJSON(w, http.StatusOK, cfg)
+			return
+		}
+	}
+	respondJSON(w, http.StatusOK, defaultBroadcastConfig())
+}
+
+func (h *MetaHandler) UpdateBroadcast(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	var payload map[string]interface{}
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid JSON payload")
+		return
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		respondError(w, http.StatusBadRequest, "Failed to encode broadcast notice")
+		return
+	}
+	_, err = h.db.Exec(`
+		INSERT INTO portal_settings (setting_key, setting_value)
+		VALUES ('broadcast_notice', ?)
+		ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`, string(encoded))
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to save broadcast notice")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"message": "Portal broadcast notice updated live!",
+		"config":  payload,
 	})
 }

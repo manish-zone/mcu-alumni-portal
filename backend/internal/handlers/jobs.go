@@ -31,6 +31,7 @@ func (h *JobHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	jobType := strings.TrimSpace(q.Get("job_type"))
 	search := strings.TrimSpace(q.Get("search"))
+	statusFilter := strings.TrimSpace(strings.ToLower(q.Get("status")))
 
 	query := `
 		SELECT j.id, j.posted_by_user_id, j.title, j.company_name, j.company_logo_url,
@@ -39,10 +40,17 @@ func (h *JobHandler) List(w http.ResponseWriter, r *http.Request) {
 		       u.email
 		FROM jobs j
 		LEFT JOIN users u ON j.posted_by_user_id = u.id
-		WHERE j.status = 'active'`
+		WHERE 1=1`
 
 	var conditions []string
 	var args []interface{}
+
+	if statusFilter == "" {
+		conditions = append(conditions, "j.status = 'active'")
+	} else if statusFilter != "all" {
+		conditions = append(conditions, "j.status = ?")
+		args = append(args, statusFilter)
+	}
 
 	if jobType != "" && jobType != "all" {
 		conditions = append(conditions, "j.job_type = ?")
@@ -220,11 +228,11 @@ func (h *JobHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Strict ownership validation: Only the user who created it can delete it!
-	isAuthorized := false
-	if currentUID != nil && postedByUID.Valid && uint(postedByUID.Int64) == *currentUID {
+	// 2. Strict ownership validation (or Admin override)
+	isAuthorized := isAdminUser(h.db, r)
+	if !isAuthorized && currentUID != nil && postedByUID.Valid && uint(postedByUID.Int64) == *currentUID {
 		isAuthorized = true
-	} else if requesterEmail != "" && postedByUID.Valid {
+	} else if !isAuthorized && requesterEmail != "" && postedByUID.Valid {
 		var authorEmail string
 		_ = h.db.QueryRow(`SELECT email FROM users WHERE id = ?`, postedByUID.Int64).Scan(&authorEmail)
 		if authorEmail != "" && strings.EqualFold(authorEmail, requesterEmail) {
@@ -233,7 +241,7 @@ func (h *JobHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !isAuthorized {
-		respondError(w, http.StatusForbidden, "Unauthorized: Only the alumnus who posted this job opportunity can delete it.")
+		respondError(w, http.StatusForbidden, "Unauthorized: Only the alumnus who posted this job opportunity or Admin can delete it.")
 		return
 	}
 
@@ -245,8 +253,45 @@ func (h *JobHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"success": true,
-		"message": "Job opening deleted successfully by author",
+		"message": "Job opening deleted successfully",
 		"id":      jobID,
+	})
+}
+
+func (h *JobHandler) UpdateJobStatus(w http.ResponseWriter, r *http.Request) {
+	if !isAdminUser(h.db, r) {
+		respondError(w, http.StatusForbidden, "Admin privileges required")
+		return
+	}
+	jobID, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || jobID <= 0 {
+		respondError(w, http.StatusBadRequest, "Invalid job ID")
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		respondError(w, http.StatusBadRequest, "Invalid JSON body")
+		return
+	}
+	status := strings.TrimSpace(strings.ToLower(req.Status))
+	if status == "approved" {
+		status = "active"
+	}
+	if status != "active" && status != "pending" && status != "rejected" {
+		respondError(w, http.StatusBadRequest, "Invalid job status")
+		return
+	}
+	if _, err := h.db.Exec("UPDATE jobs SET status = ? WHERE id = ?", status, jobID); err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to update job status")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"id":      jobID,
+		"status":  status,
+		"message": "Job status updated to " + status,
 	})
 }
 
@@ -511,7 +556,9 @@ func (h *JobHandler) GetApplications(w http.ResponseWriter, r *http.Request) {
 
 	var args []interface{}
 
-	if role == "applicant" || (applicantEmail != "" && alumniEmail == "") {
+	if role == "admin" && isAdminUser(h.db, r) {
+		// Admin views all applications across the entire portal
+	} else if role == "applicant" || (applicantEmail != "" && alumniEmail == "") {
 		targetEmail := applicantEmail
 		if targetEmail == "" && userEmail != "" {
 			targetEmail = userEmail
